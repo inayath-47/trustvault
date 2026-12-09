@@ -130,3 +130,23 @@ Write an end-to-end adversarial integration test suite in `tests/security.test.t
 **What I did instead**
 - Executed `tests/security.test.ts` directly against PostgreSQL, including post-revocation replay attacks with the exact prior cookie/URL and raw SQL `UPDATE` (`action`, `metadata`) and `DELETE` statements via `prisma.$executeRaw`, verifying `verifyAuditChain()` and `GET /api/audit` report `valid: false` with the exact `brokenAtId`.
 - Added `beforeEach` / `afterAll` cleanup in `tests/security.test.ts` to remove temporary `.vault_storage/` objects and restore the 3 clean seeded accounts (`admin@trustvault.local`, `alice@trustvault.local`, `bob@trustvault.local`), verifying all 54 tests across 4 suites, `tsc --noEmit`, and `eslint` pass.
+
+---
+
+## Entry 7 — Production Deployment & Build Fixes on Vercel
+- **Date:** `2026-12-09`
+- **Commit:** [`44efb7f`](https://github.com/inayath-47/trustvault/commit/44efb7f)
+
+**What I asked for**
+Deploy TrustVault to Vercel connected to Supabase PostgreSQL and private Supabase S3 storage (`trustvault-docs`), and verify end-to-end authentication, document upload, view-only sharing, revocation, and audit chain integrity in production.
+
+**What the AI produced**
+- Initial Vercel build configuration running `next build` directly without generating the custom Prisma client output path (`@/generated/prisma/client`), plus generic S3 endpoint instructions.
+
+**What was wrong / risk identified**
+- **Missing `prisma generate` on Vercel:** Vercel's clean build environment failed to resolve `@/generated/prisma/client` until `prisma generate` ran before `next build`.
+- **Supabase S3 endpoint & path-style configuration:** Generic AWS S3 defaults failed on upload until `STORAGE_ENDPOINT` was pointed to the Supabase S3 API (`https://<project>.storage.supabase.co/storage/v1/s3`) with `forcePathStyle: true`.
+- **Session cookie sharing during multi-user testing:** Testing Alice and Bob in two tabs of the same browser profile shared the `trustvault_session` cookie; separating sessions into distinct Incognito/browser contexts confirmed instant revocation (`G2`) and unauthenticated blocking (`G4`).
+
+**Fix landed**
+- Updated `package.json` build script (`prisma generate && next build`) in commit `44efb7f`, configured production environment variables on Vercel, and verified `G1`–`G5` end-to-end on `https://trustvault-liart.vercel.app` (13-record SHA-256 chain verified on `/audit`).
