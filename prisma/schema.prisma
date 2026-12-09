@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SharePermission {
+  VIEW
+  DOWNLOAD
+}
+
+enum AuditAction {
+  LOGIN
+  UPLOAD
+  SHARE
+  REVOKE
+  VIEW
+  DOWNLOAD
+  DELETE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+
+  sessions       Session[]
+  documents      Document[]
+  receivedShares DocumentShare[] @relation("SharedWithUser")
+  grantedShares  DocumentShare[] @relation("GrantedByUser")
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Document {
+  id               String   @id @default(cuid())
+  ownerId          String
+  title            String
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  storageKey       String   @unique
+  createdAt        DateTime @default(now())
+
+  owner  User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shares DocumentShare[]
+
+  @@index([ownerId])
+  @@map("documents")
+}
+
+model DocumentShare {
+  id               String          @id @default(cuid())
+  documentId       String
+  sharedWithUserId String
+  permission       SharePermission
+  grantedBy        String
+  createdAt        DateTime        @default(now())
+
+  document       Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sharedWithUser User     @relation("SharedWithUser", fields: [sharedWithUserId], references: [id], onDelete: Cascade)
+  grantedByUser  User     @relation("GrantedByUser", fields: [grantedBy], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, sharedWithUserId])
+  @@index([sharedWithUserId])
+  @@index([grantedBy])
+  @@map("document_shares")
+}
+
+model AuditLog {
+  id         Int         @id @default(autoincrement())
+  actorId    String
+  action     AuditAction
+  // Intentionally kept without a cascading/set-null foreign key so audit history
+  // and its cryptographic hash chain remain intact after a document is deleted.
+  documentId String?
+  metadata   Json        @default("{}")
+  prevHash   String?
+  rowHash    String      @unique
+  createdAt  DateTime    @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([actorId])
+  @@index([documentId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
