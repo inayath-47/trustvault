@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from "next/server";
+import { AuditAction } from "@/generated/prisma/client";
+import { createAuditLog } from "@/lib/audit";
+import { authenticateRequest } from "@/lib/auth";
+import { authorizeDocumentAccess } from "@/lib/authz";
+import { prisma } from "@/lib/prisma";
+import { deleteObject } from "@/lib/storage";
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await authenticateRequest(request);
+  if (!auth.authenticated) {
+    return auth.response;
+  }
+
+  const { id } = await context.params;
+  const authz = await authorizeDocumentAccess(
+    auth.session.user.id,
+    id,
+    "MANAGE"
+  );
+  if (!authz.allowed) {
+    return NextResponse.json(
+      { error: authz.error },
+      { status: authz.status }
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.documentShare.deleteMany({
+      where: { documentId: id },
+    });
+
+    await tx.document.delete({
+      where: { id },
+    });
+
+    await createAuditLog({
+      actorId: auth.session.user.id,
+      action: AuditAction.DELETE,
+      documentId: id,
+      metadata: {
+        title: authz.document.title,
+        originalFilename: authz.document.originalFilename,
+        mimeType: authz.document.mimeType,
+        sizeBytes: authz.document.sizeBytes,
+      },
+      tx,
+    });
+  });
+
+  await deleteObject(authz.document.storageKey).catch((error) => {
+    console.error(
+      `Failed to delete storage object ${authz.document.storageKey}:`,
+      error
+    );
+  });
+
+  return NextResponse.json({ success: true }, { status: 200 });
+}

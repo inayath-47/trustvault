@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import type { Prisma, Role } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -176,6 +176,32 @@ export async function getCurrentSession(): Promise<ActiveSession | null> {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   return getSessionFromToken(rawToken);
+}
+
+export async function authenticateRequest(
+  request: NextRequest
+): Promise<
+  | { authenticated: true; session: ActiveSession }
+  | { authenticated: false; response: NextResponse }
+> {
+  const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const active = await getSessionFromToken(rawToken);
+
+  if (!active) {
+    const response = NextResponse.json(
+      { error: "Unauthorized" },
+      {
+        status: 401,
+        headers: { "Cache-Control": "no-store" },
+      }
+    );
+    if (rawToken) {
+      clearSessionCookie(response);
+    }
+    return { authenticated: false, response };
+  }
+
+  return { authenticated: true, session: active };
 }
 
 export async function invalidateSessionByToken(
