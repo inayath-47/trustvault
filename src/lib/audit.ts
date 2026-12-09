@@ -93,6 +93,89 @@ async function appendAuditLog(
   });
 }
 
+export interface AuditChainVerificationResult {
+  valid: boolean;
+  brokenAtId?: number;
+  reason?: string;
+  totalRecords: number;
+  headHash: string | null;
+}
+
+/**
+ * Verifies the entire AuditLog hash chain from the genesis row (id ASC).
+ * Checks both prevHash linkage and deterministic SHA-256 rowHash integrity.
+ */
+export async function verifyAuditChain(): Promise<AuditChainVerificationResult> {
+  const entries = await prisma.auditLog.findMany({
+    orderBy: { id: "asc" },
+    select: {
+      id: true,
+      actorId: true,
+      action: true,
+      documentId: true,
+      metadata: true,
+      prevHash: true,
+      rowHash: true,
+      createdAt: true,
+    },
+  });
+
+  if (entries.length === 0) {
+    return {
+      valid: true,
+      totalRecords: 0,
+      headHash: null,
+    };
+  }
+
+  const headHash = entries[entries.length - 1].rowHash;
+  let expectedPrevHash: string | null = null;
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+
+    if (entry.prevHash !== expectedPrevHash) {
+      return {
+        valid: false,
+        brokenAtId: entry.id,
+        reason:
+          i === 0
+            ? "Genesis audit log entry must have null prevHash"
+            : "prevHash does not match previous audit log entry's rowHash",
+        totalRecords: entries.length,
+        headHash,
+      };
+    }
+
+    const expectedRowHash = computeAuditRowHash({
+      prevHash: entry.prevHash,
+      actorId: entry.actorId,
+      action: entry.action,
+      documentId: entry.documentId,
+      metadata: entry.metadata as Prisma.InputJsonValue,
+      createdAt: entry.createdAt,
+    });
+
+    if (entry.rowHash !== expectedRowHash) {
+      return {
+        valid: false,
+        brokenAtId: entry.id,
+        reason: "rowHash mismatch detected",
+        totalRecords: entries.length,
+        headHash,
+      };
+    }
+
+    expectedPrevHash = entry.rowHash;
+  }
+
+  return {
+    valid: true,
+    totalRecords: entries.length,
+    headHash,
+  };
+}
+
 /**
  * Appends a tamper-evident, hash-chained entry to AuditLog.
  */
