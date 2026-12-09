@@ -390,6 +390,37 @@ describe("Private storage adapter (local .vault_storage fallback)", () => {
       "Invalid storageKey"
     );
   });
+
+  it("refuses local .vault_storage fallback in production or Vercel without S3 env vars", async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevVercel = process.env.VERCEL;
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      await expect(
+        putObject("prod-check.txt", Buffer.from("x"), "text/plain")
+      ).rejects.toThrow("S3-compatible storage configuration");
+      await expect(getObject("prod-check.txt")).rejects.toThrow(
+        "S3-compatible storage configuration"
+      );
+      await expect(deleteObject("prod-check.txt")).rejects.toThrow(
+        "S3-compatible storage configuration"
+      );
+
+      vi.unstubAllEnvs();
+      vi.stubEnv("VERCEL", "1");
+      await expect(
+        putObject("vercel-check.txt", Buffer.from("x"), "text/plain")
+      ).rejects.toThrow("S3-compatible storage configuration");
+    } finally {
+      vi.unstubAllEnvs();
+      if (prevNodeEnv !== undefined) {
+        vi.stubEnv("NODE_ENV", prevNodeEnv);
+      }
+      if (prevVercel !== undefined) {
+        vi.stubEnv("VERCEL", prevVercel);
+      }
+    }
+  });
 });
 
 describe("Documents, streaming, sharing, revocation, and deletion APIs", () => {

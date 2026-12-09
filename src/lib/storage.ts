@@ -32,6 +32,14 @@ function getS3Config(): S3Config | null {
   const secretAccessKey = process.env.STORAGE_SECRET_ACCESS_KEY?.trim();
 
   if (!bucket || !endpoint || !accessKeyId || !secretAccessKey) {
+    if (
+      process.env.NODE_ENV === "production" ||
+      process.env.VERCEL === "1"
+    ) {
+      throw new Error(
+        "S3-compatible storage configuration (STORAGE_BUCKET, STORAGE_ENDPOINT, STORAGE_ACCESS_KEY_ID, STORAGE_SECRET_ACCESS_KEY) is required in production"
+      );
+    }
     return null;
   }
 

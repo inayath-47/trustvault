@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate --config prisma7.config.ts && next build",
     "start": "next start",
+    "postinstall": "prisma generate --config prisma7.config.ts",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate --config prisma7.config.ts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio"
@@ -22,6 +23,7 @@
     "dotenv": "^18.0.10",
     "next": "16.5.1",
     "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -34,7 +36,6 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
